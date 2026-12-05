@@ -3,7 +3,7 @@
 #
 # 用法（在包含 work/tv-mod 的目录执行）：
 #   TV_MOD=work/tv-mod OUT=work/mod-signed.apk \
-#   KEYSTORE=/path/my.jks KEYSTORE_PASS_FILE=/path/my.pass ./rebuild.sh
+#   KEYSTORE=/path/my.jks KEYSTORE_PASS_FILE=/path/my.pass ./build.sh
 set -e
 TV_MOD=${TV_MOD:-work/tv-mod}
 OUT=${OUT:-work/mod-signed.apk}

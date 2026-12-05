@@ -40,7 +40,7 @@ python3 patches/01-bootstrap/patch_api19_compat.py
 # 7) getSecretKey/getNativeAPI 改 Java 实现（密钥固定 9B7B94D0…，见 protocol.md）
 # 8) 资源名去 $/_ 前缀；model 包挪到 classes3；native 垫片与 __read_chk 改名
 # 9) 回编 + 对齐 + 签名
-bash patches/01-bootstrap/rebuild.sh
+bash patches/01-bootstrap/build.sh
 ```
 
 > ⚠️ **阶段一的自动化流水线不完整。** 早期 `patch_all.py` / `fix_superctor.py` /

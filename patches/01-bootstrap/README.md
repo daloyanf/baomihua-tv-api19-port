@@ -8,7 +8,7 @@
 | `fix_direct_super.py` | R8 构造器三类修复中的一类：直接父类不是 Object，却直调 `Object.<init>` | 会扫描 `smali*/` 全部类，给父类补空构造器并重定向 |
 | `patch_gcm.py` | `GCMParameterSpec` → `IvParameterSpec` | 默认路径 `work/tv-mod/smali/x7/b0.smali`，用 `GCM_SMALI` 覆盖；混淆类名随版本变化 |
 | `patch_api19_compat.py` | Sentry 初始化关闭、TLS 用 `getSupportedProtocols`、GCM、`getSecretKey/getNativeAPI` 改 Java 并硬编码官方证书密钥 | 密钥常量在文件顶部的 `KEY` |
-| `rebuild.sh` | `apktool b` + zipalign + apksigner（v1+v2，minSdk 19） | 需要 `KEYSTORE` / `KEYSTORE_PASS_FILE` |
+| `build.sh` | `apktool b` + zipalign + apksigner（v1+v2，minSdk 19） | 需要 `TV_MOD` / `KEYSTORE` / `KEYSTORE_PASS_FILE`；与其它阶段统一叫 `build.sh` |
 
 ## 未包含的步骤
 
