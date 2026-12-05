@@ -5,11 +5,11 @@
 | 工具 | 版本/说明 |
 | --- | --- |
 | apktool | 2.7.0（v1 解码/回编） |
-| smali / baksmali | 2.5.x（阶段二/三只重编 dex） |
+| smali / baksmali | 2.5.x（阶段二/三只重编 dex）；3.0.x 同样可用（v1.5.1 用 3.0.3 验过） |
 | Android build-tools | 33.0.1（zipalign、apksigner） |
 | JDK | 21（apksigner 需要） |
 | Zig | 0.13.0（交叉编译垫片） |
-| Python | 3.8+ |
+| Python | 3.8+（07 的 `gen_png.py` 另需 `cairosvg` + `Pillow`，只在重新生成 PNG 时用） |
 | adb | 任意较新版本 |
 
 ## 拿官方包
@@ -163,6 +163,46 @@ KS_PASS=$(cat ~/.android-keys/walldav.pass) \
 
 真机验证与原因链见 [troubleshooting.md](troubleshooting.md) 的 v1.5.0 一节。
 
+## 阶段七（v1.5.1）：选季弹窗（vector 崩溃 + 弹窗定位）
+
+```bash
+BASE=../release/baomihua-tv-2.6.22-api19-1.5.0.apk \
+OUT=/tmp/step1.apk \
+KS_PASS=$(cat ~/.android-keys/walldav.pass) \
+./patches/07-season-popup/build.sh
+```
+
+脚本做的事：
+
+1. 资源补丁：把 `ic_right_arrow`、`ic_checked_default` 两个 `<vector>` 换成同尺寸 PNG
+   （`resources.arsc` 里路径原位 `xml`→`png`，资源 ID 不变）。API 19 框架
+   `Resources` 不认识 `<vector>`，选季弹窗的条目一 inflate 就抛
+   `Resources$NotFoundException`，进程崩 → 表现为点「第X季」退回主界面；
+2. dex 补丁：`c8/d.run()` 的 `showAsDropDown(rootView)` 改成
+   `showAtLocation(rootView, NO_GRAVITY, 0, 0)`。4.4 的 `showAsDropDown` 不看
+   `mOverlapAnchor`、也不做屏幕内钳制，MATCH_PARENT 的弹窗被放到 `y=1080` 屏幕外；
+3. 重打包、zipalign、apksigner。
+
+原因链与真机验证见 [troubleshooting.md](troubleshooting.md) 的「选季弹窗崩溃」一节，
+补丁细节见 [patches/07-season-popup/README.md](../patches/07-season-popup/README.md)。
+
+## 阶段八（v1.5.1）：API19 上让 `app:tint` 生效
+
+```bash
+BASE=/tmp/step1.apk \
+OUT=../release/baomihua-tv-2.6.22-api19-1.5.1.apk \
+KS_PASS=$(cat ~/.android-keys/walldav.pass) \
+./patches/08-toolbar-tint/build.sh
+```
+
+只改 `classes.dex` 的 `o/n.b()`（`AppCompatImageHelper.loadFromAttributes`）：
+SDK < 21 时把 `app:tint` 存进内部 `TintInfo`，让 `applySupportImageTint()` 按焦点
+状态重算颜色。上游的 `TintCompat` 在 4.4 上是空实现，`app:tint` 不生效，主界面右上角
+按钮聚焦时白底白图标（图标“消失”在白色圆块里）。
+
+> 往已有方法里插分支时，新用的寄存器在所有汇合路径上的类型必须一致，否则 Dalvik
+> 校验器抛 `VerifyError`（第一版就踩了这个坑，见 troubleshooting.md）。
+
 ## 签名
 
 ```bash
@@ -177,6 +217,10 @@ echo -n '你的口令' > my.pass
   你自己的证书只影响安装/校验，不影响服务端鉴权。
 - 与官方签名不同，**首次安装必须先卸载官方版**（同包名不同签名，`-r` 会失败）。
   卸载会清数据，登录态需要重新扫码。
+- **v1.5.1 起换了证书**：旧 `walldav.jks` 在系统重装时丢失，新包用重新生成的
+  `~/.android-keys/walldav.jks`（口令在 `walldav.pass`）签名。证书的 DN、有效期、
+  算法与旧证书一致，但公钥不同，所以 v1.0.0~v1.5.0 的包**不能**覆盖安装到 v1.5.1 上，
+  反之亦然——升级需要先卸载。v1.5.1 及之后用新证书的包可以互相覆盖安装。
 
 ## 安装与自检
 

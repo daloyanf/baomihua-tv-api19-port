@@ -263,3 +263,135 @@ H1 实测（2026-10-27）：《逃学威龙》MKV 2 条音轨，两项都显示
 字幕行显示「暂无」；字幕的有轨场景与音轨共用同一套列表/切换代码，
 但手头没有带字幕轨的片源，未做实际切换验证。清晰度只有「原画」——
 WebDAV/夸克直挂不提供转码档，不是菜单故障。
+
+## 选季弹窗崩溃：点「第X季」退回主界面
+
+**现象**：多季剧集详情页点 header 上的「第X季 ▾」，选季弹窗没出来，App 直接退回主界面。
+
+**定位**：
+
+- 调用链 `z6/v1` → `p6/u0.d(View)` → `new c8/l(...)`（PopupWindow）→
+  `p6/k0` / `c8/l$a` 两个 RecyclerView adapter inflate 条目。
+- `window_season_selector` 本身不含 vector，所以不是「弹窗一 new 就崩」，
+  而是 RecyclerView 建第一个条目时崩 —— 表现就是弹窗没出来。
+- 条目布局里用 `android:background` / `android:src` 直接引用只存在于
+  `res/drawable/*.xml` 的 `<vector>`（`ic_right_arrow`、`ic_checked_default`），
+  没有位图兜底。API 19 的框架 `Resources` 不认识 `<vector>`，
+  `TypedArray.getDrawable()` 抛 `Resources$NotFoundException`
+  （`invalid drawable tag vector`），在 `View` 构造里发生，inflate 未捕获 → 进程崩。
+- 和 v1.3.0 修详情页 `ic_chevron_down` 是同一种写法（`android:background` 引 vector）。
+  区别：`app:srcCompat` / `app:drawableStartCompat` 走 AppCompat 自己的
+  `VectorDrawableCompat`，4.4 上没事；只有 `android:background` / `android:src` /
+  `android:foreground` 会踩。
+
+**修法 A**（`patches/07-season-popup/patch_resources.py`，只改资源）：两个 vector 换成
+同尺寸 PNG（8×14、21×20，放 `res/drawable/` 即 mdpi，1px = 1dp），
+`resources.arsc` 里路径原位 `xml`→`png`（等长），资源 ID 不变。PNG 由 `gen_png.py`
+从原 pathData 转 SVG 后 cairosvg 8x 超采样渲染再缩回 1x。
+
+**根因 B（修完 A 才暴露）：弹窗被放到屏幕外**。`p6/u0.d()` 建好 `c8/l`
+（`MATCH_PARENT`，条目列表靠 margin 定位到按钮下方）后，用
+`c8/d.run()` → `popup.showAsDropDown(anchor.getRootView())` 显示，构造里还调了
+`PopupWindowCompat.setOverlapAnchor(popup, true)`（`r0.f.a`）：
+
+- API 21+ 的 `showAsDropDown` 按 overlap 把窗口放到 anchor **顶部**
+  （root view 顶部 = 0），窗口正好铺满屏幕；
+- API 19 的 `showAsDropDown(View)` 只是
+  `showAtLocation(anchor, NO_GRAVITY, 0, anchor.getBottom())`，既不看
+  `mOverlapAnchor`（API 21 才加的字段），也不做屏幕内钳制；root view 的 bottom = 1080，
+  窗口被放到 `y=1080`，整块在屏幕下面。
+
+真机 `dumpsys window windows`（修 A 之后、打 B 之前）：
+`mAttrs=WM.LayoutParams{(0,1080)(fillxfill) ...}`、`mFrame=[0,1080][1920,1080]`、
+`Surface: ... rect=(0.0,1080.0) 1920.0 x 1.0` —— 窗口有焦点（`mCurrentFocus=PopupWindow`），
+但一个像素都看不见，`screenrecord` 抓帧里也没有弹窗。
+
+**修法 B**（`patch_popup.py`，只改 `classes.dex` 的 `c8/d.smali`）：
+`showAsDropDown(rootView)` → `showAtLocation(rootView, NO_GRAVITY, 0, 0)`。
+
+**怎么排查同类问题**：`tools/audit-vector-drawables.py <apk>` 扫全包，列出所有
+在 API 19 上会因 `<vector>` 崩的布局引用。当前包（v1.5.0）扫出 7 处 6 个 drawable；
+打完 07 补丁后剩 4 处（设置→缓存大小 `ic_radio_unchecked`、外置存储选择
+`ic_hard_drive`/`ic_storage_unchecked`、Sentry 反馈弹窗 `sentry_logo_dark`）。
+
+**真机复现（H1，2026-12-05）**：多季剧集详情页，焦点移到 `season_selector`
+（第X季 ▾）按确定，`logcat`（`AndroidRuntime:E`）：
+
+```
+FATAL EXCEPTION: main
+android.view.InflateException: Binary XML file line #6: Error inflating class <unknown>
+    at com.google.android.material.datepicker.d.a(Proguard:9)      # LayoutInflater.inflate
+    at p6.k0.q(Proguard:7)                                        # 选季列表 adapter 建条目
+    at androidx.recyclerview.widget.RecyclerView$u.l(Proguard:928)
+    at androidx.recyclerview.widget.RecyclerView.onLayout(Proguard:4)
+    ...
+Caused by: android.content.res.Resources$NotFoundException:
+    File res/drawable/ic_right_arrow.xml from drawable resource ID #0x7f070190
+    at android.content.res.Resources.loadDrawable(Resources.java:2096)
+    at android.content.res.TypedArray.getDrawable(TypedArray.java:602)
+    at android.view.View.<init>(View.java:3554)
+    at android.widget.ImageView.<init>(ImageView.java:123)
+    at androidx.appcompat.widget.AppCompatImageView.<init>(Proguard:2)
+```
+
+进程崩掉后回到 `MainActivity`（表现就是「退回主界面」）。`Binary XML file line #6`
+就是 `item_season_selector` 里的箭头 `AppCompatImageView`。
+
+## 主界面右上角按钮图标被白色色块盖住
+
+**现象**：主界面右上角 5 个按钮，遥控器焦点落到哪个上，那个的图标就“消失”在
+一块白色圆形色块里；未聚焦的按钮正常（白图标 + 18% 白的圆底）。
+
+**真机复现（H1，2026-12-05）**：`screenrecord` 抓帧（`screencap` 不可用）：
+
+- 焦点在海报墙上：5 个按钮都是「灰圆底 + 白图标」，正常；
+- 焦点移到人像按钮：整块变成白色实心圆（人像的白色描边和白色背景融在一起，
+  只在底部露出一点肩膀的轮廓）；焦点移到放大镜：白色实心圆 + 右下角一点手柄。
+
+**根因**：`item_homepage_toolbar` 的按钮是
+`android:background="@drawable/bg_mainpage_corner_btn"`（focused -> `#FFFFFFFF`）
++ `app:srcCompat`（图标本身白色）+ `app:tint="@color/tint_mainpage_corner_btn"`
+（focused -> `#FF09090A`）。设计上聚焦时是「白底 + 深色图标」，但 4.4 上
+`app:tint` 根本不生效：
+
+- 上游把 `AppCompatImageHelper.loadFromAttributes()`（`o/n.b()`）里的
+  `ImageViewCompat.setImageTintList()` 换成了自己的
+  `com.netease.filmlytv.compat.TintCompat.a()`，后者是
+  `if (SDK_INT >= 21) view.setImageTintList(tint)`——4.4 上空实现；
+- 于是 `AppCompatImageHelper` 的内部 `TintInfo`（字段 `b`）始终是 null，
+  `applySupportImageTint()`（`o/n.a()`，每次 `drawableStateChanged()` 都调）
+  什么都不做，图标保持自身颜色（白色）；
+- 聚焦时背景变白 -> 白底白图标。
+
+不是本移植引入的：上游 minSdk 21，`TintCompat` 只是为了不崩留的空壳。
+`bg_mainpage_corner_btn` 的三项依次是 `state_focused` / `state_pressed`（都是
+`#FFFFFFFF`）和 `state_pressed=false`（`#2EF2F2F7`），`StateListDrawable` 取
+**第一个**匹配的 item，所以聚焦或按下时是白底、未聚焦时是 18% 白的圆底。
+
+**修法**（`patches/08-toolbar-tint/`，只改 `classes.dex` 的 `o/n.b()`）：
+SDK < 21 时把 tint 存进 `AppCompatImageHelper` 的内部 `TintInfo`，
+让 `applySupportImageTint()` 走 AppCompat 原生路径
+（`o/i.e(drawable, tintInfo, viewState)`：按当前 drawable state 取色 +
+`setColorFilter`），与 API 21+ 行为一致。全包 `app:tint` 只有 9 处
+（5 个工具栏按钮、3 个「查看全部」箭头、1 个 doopoo 圆点），都是聚焦变深色的用法。
+
+## 两个 BUG 的真机验证（H1，2026-12-05）
+
+装的是 07 + 08 补丁包（`baomihua-tv-2.6.22-api19-1.5.1-test.apk`）：
+
+- **选季**：《西游记》详情页点「第X季 ▴」→ 弹出两季列表（第 1 季带蓝色对勾、
+  第 2 季在下方）；下键选「第 2 季」确定 → 弹窗关闭，标题变
+  「西游记 第 2 季 天地争霸美猴王」，`season_name` 变「第 2 季」，选集列表换成该季
+  42 集。单季的《仙剑奇侠传》也能弹出、选中后正常关闭。
+  `AndroidRuntime:E` 无输出；`dumpsys window windows` 里 PopupWindow 为
+  `mAttrs={(0,0)(fillxfill)}`。
+- **右上角图标**：焦点落在人像 / 铅笔按钮上时是「白底 + 深色图标」，图标清晰可见；
+  离开焦点回到「灰圆底 + 白图标」。
+
+**踩坑：Dalvik 校验器与寄存器类型**。第一版 tint 补丁用了 `v3`（该方法前面是
+`move-object v3, p1` 的 `AttributeSet`，补丁里又 `const/4 v3, 0x1` 当 int 用），
+Dalvik 在 `:tint_api21` 汇合点看到「引用 vs int」直接抛 `VerifyError: o/n`，
+App 一进 `LoginActivity` 就崩（`at androidx.appcompat.widget.AppCompatImageView.<init>`）。
+改用 `v4`/`v5`（`invoke-static/range {v0 .. v5}` 之后不再被使用，两条路径上类型一致）
+后正常。smali 汇编不会报这种错，只有运行时加载类才校验 —— 往已有方法里插分支时，
+新用的寄存器在所有汇合路径上的类型必须一致。
