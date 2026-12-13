@@ -79,3 +79,46 @@
 R8 会把静态常量内联到调用方。像 `getSecretKey` 这种要替换实现的方法，
 **补丁必须打在 native 方法声明所在的类里**（让调用方仍然走方法调用），
 直接改调用方 `x7/b0` 的 `<clinit>` 会 `VerifyError`。
+
+## 资源层：框架样式的 parent 是裸 ID，私有样式的 ID 在 4.4 上会撞（v1.5.2）
+
+以上都是 dex 的问题，这一类在 `resources.arsc` 里，Dalvik 校验器和 aapt 都不会报，
+只有跑在 4.4 上才看得出来。
+
+**成因**：官方包 minSdk 21，AAPT 构建时把 `values-v21` 变体提升成默认值。style 的
+parent 在 arsc 里存的是数字 ID 而不是名字；公开（public）框架资源的 ID 各版本一致，
+**私有样式的 ID 不保证**。所以 `parent="@android:style/Widget.Material.TextView"`
+这种引用在 21+ 上是对的，到 4.4 上同一个数字是另一个无关样式。
+
+v1.5.2 修的一处：
+
+| APK style | 裸 ID | API 21+ | 4.4 上 | 后果 |
+| --- | --- | --- | --- | --- |
+| `Base.Widget.AppCompat.TextView` | `0x01030287` | `Widget.Material.TextView` | `Widget.Holo.Light.Button.Borderless`（→ `Widget.Button`） | 所有 TextView 可聚焦/可点击、最小 64×48dp、padding 4dp、居中；焦点落到行标题/面板标题/剧名上 |
+
+修法：parent 改成公开的 `@android:style/Widget.TextView`（`0x01030022`，API 1 起不变），
+见 `patches/09-textview-style/`。
+
+**没修的**（v1.5.2 时还剩 77 个 parent，`tools/audit-style-parents.py` 可列全）：
+
+| APK style | 裸 ID | API 21+ | 4.4 上 | 已知影响 |
+| --- | --- | --- | --- | --- |
+| `Platform.V21.AppCompat`（+ V25） | `0x0103022e` | `Theme.Material.NoActionBar` | `Preference.RingtonePreference` | **主题根**：4.4 上应用主题没继承到框架基础主题，应用没显式覆盖的 `?android:attr/…` 都解析不到 |
+| `Platform.V21.AppCompat.Light`（+ V25） | `0x01030241` | `Theme.Material.Light.NoActionBar` | `Widget.TextSelectHandle` | 同上 |
+| `Base.Widget.AppCompat.TextView.SpinnerItem` | `0x01030288` | `Widget.Material.TextView.SpinnerItem` | `Widget.Holo.Light.TextView.ListSeparator` | 下拉列表条目（`android:spinnerItemStyle`）可能多出粗体/分隔条样式 |
+| `Base.Widget.AppCompat.Button` | `0x01030258` | `Widget.Material.Button` | `TextAppearance.Holo.Light.SearchResult.Title` | 应用的按钮样式都覆盖了外观，未见影响 |
+| `Base.Widget.AppCompat.EditText` | `0x01030269` | `Widget.Material.EditText` | `Widget.Holo.TextView.ListSeparator` | 搜索输入框的默认样式，未验证 |
+| `Base.TextAppearance.AppCompat` | `0x010301ed` | `TextAppearance.Material` | `Animation.TypingFilter` | 未见影响（应用的 TextAppearance 都自己写了字号/颜色） |
+
+主题根的修法应该也是改 parent：`Platform.V21.AppCompat` → `Theme.Holo.NoActionBar`，
+`.Light` → `Theme.Holo.Light.NoActionBar`（都是公开样式）。但这一改会让一百多个
+框架主题属性突然生效，影响面大，需要真机逐页验证，所以没有和 v1.5.2 捆在一起。
+
+**规则**：
+
+- 引用公开的框架资源没问题；`@android:style/…`、`@android:drawable/…` 是不是公开，
+  查 `platforms/android-19/data/res/values/public.xml`。
+- 只看 apktool 解出来的 XML 不够：它会把裸 ID 按**新**框架解成名字，看起来是对的。
+  要用 `aapt2 dump resources <apk>` 看裸 ID，再对 4.4 的表。
+- 4.4 的私有样式 ID 表 SDK 里没有现成的，用 aapt 把 `platforms/android-19/data/res`
+  重新编一遍，读 `out/android/R.java`（`tools/audit-style-parents.py` 自动做这件事）。

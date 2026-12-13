@@ -36,19 +36,28 @@
 | [06-tracks](06-tracks/) | v1.5.0 | 清晰度/字幕/音轨菜单 | 换两个 dex |
 | [07-season-popup](07-season-popup/) | v1.5.1 | 选季弹窗：vector 崩溃 + 弹窗被放到屏幕外 | 改资源 + `classes.dex` |
 | [08-toolbar-tint](08-toolbar-tint/) | v1.5.1 | API19 上让 `app:tint` 生效（主界面右上角按钮图标） | 只改 `classes.dex` |
+| [09-textview-style](09-textview-style/) | v1.5.2 | 4.4 上所有 TextView 被套成 Holo 按钮样式（可聚焦/可点击，焦点落到标题上） | 只改 `resources.arsc` |
 
-## 串起来打一个 v1.5.1
+## 串起来打一个 v1.5.2
 
 ```bash
 export KS_PASS=$(cat ~/.android-keys/walldav.pass)
 BASE=release/baomihua-tv-2.6.22-api19-1.5.0.apk OUT=/tmp/step1.apk \
   ./patches/07-season-popup/build.sh
-BASE=/tmp/step1.apk OUT=release/baomihua-tv-2.6.22-api19-1.5.1.apk \
+BASE=/tmp/step1.apk OUT=/tmp/step2.apk \
   ./patches/08-toolbar-tint/build.sh
+BASE=/tmp/step2.apk OUT=release/baomihua-tv-2.6.22-api19-1.5.2.apk \
+  ./patches/09-textview-style/build.sh
 ```
 
 完整分阶段流程见 [docs/build.md](../docs/build.md)，真机排障与原因链见
 [docs/troubleshooting.md](../docs/troubleshooting.md)。
+
+## 不属于阶段流程的内容
+
+`experimental/` 放的是试验方案（目前有针对主页向下快按的方案 A、B），**不是发布版本**：
+不参与上面的阶段串联，`release/` 的版本说明也不包含它们。说明见
+[experimental/README.md](../experimental/README.md)。
 
 ## 本地中间产物
 

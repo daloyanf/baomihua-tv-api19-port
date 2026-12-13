@@ -203,6 +203,31 @@ SDK < 21 时把 `app:tint` 存进内部 `TintInfo`，让 `applySupportImageTint(
 > 往已有方法里插分支时，新用的寄存器在所有汇合路径上的类型必须一致，否则 Dalvik
 > 校验器抛 `VerifyError`（第一版就踩了这个坑，见 troubleshooting.md）。
 
+## 阶段九（v1.5.2）：TextView 默认样式不再指向 Holo 按钮
+
+```bash
+BASE=../release/baomihua-tv-2.6.22-api19-1.5.1.apk \
+OUT=../release/baomihua-tv-2.6.22-api19-1.5.2.apk \
+BUILD_TOOLS=$HOME/.local/share/android-sdk/build-tools/36.0.0 \
+KS_PASS=$(cat ~/.android-keys/walldav.pass) \
+./patches/09-textview-style/build.sh
+```
+
+只改 `resources.arsc` 里两个 4 字节字段：`Base.Widget.AppCompat.TextView`
+（默认 + v23 两个变体）的 parent 从裸 ID `0x01030287` 改成 `0x01030022`
+（`android:Widget.TextView`）。`0x01030287` 在 API 21+ 是 `Widget.Material.TextView`，
+在 4.4 上是 `Widget.Holo.Light.Button.Borderless`，所以此前 4.4 上每个 TextView 都是
+「可聚焦 + 可点击」、被撑到 48dp 高，遥控器焦点会落到行标题、面板标题、剧名上。
+不需要 baksmali / smali，脚本用 aapt2 回读成品做落地校验。
+
+原因链见 [troubleshooting.md](troubleshooting.md) 的「焦点落到标题上」一节，
+同类冲突的排查工具见 `tools/audit-style-parents.py`。
+
+> 2026-12-13 已在 H1 真机验证通过（对照表见
+> [patches/09-textview-style/README.md](../patches/09-textview-style/README.md)）。
+> 验证时另发现主页向下快按的终点不稳（只在间隔 ≤120ms 时出现），本阶段没有处理，
+> 数据和两个试过的缓解方案见该 README 的「验证中新发现」。
+
 ## 签名
 
 ```bash

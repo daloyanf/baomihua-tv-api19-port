@@ -131,6 +131,24 @@ API19 组合下未生效。音频解码开销小，所以声音一直流畅。
 - 退出播放器是**双击返回**（`input keyevent 4` 连续两次，间隔 <1s）。
 - 无障碍查询会让应用走 `onInitializeAccessibilityNodeInfo`；阶段二（v1.1.0）修了 `A11yCompat`
   的两个 bug，否则 dump 会把应用打崩。
+- 4.4.2 的 `input keyevent A B C` 是「依次发键 A、B、C」，**不是**「键 A 重复 B 次」：
+  `input keyevent 19 3` 发的是「上」和 **HOME**，直接把应用切到后台。一次调用里写多个键码，
+  各键相隔几毫秒，可以模拟连发；分开调用每次约 1 秒（app_process 启动慢）。
+- 要控制按键间隔或模拟「按住」，用 `sendevent` 往遥控器的键盘设备写事件
+  （`/dev/input/event1`「Hi keyboard」，节点是 `crw-rw-rw-`，shell 可写，每次约 13ms）：
+
+  ```sh
+  D=/dev/input/event1; K=108   # 上103 下108 左105 右106 确定28 返回158
+  sendevent $D 1 $K 1; sendevent $D 0 0 0   # 按下
+  sendevent $D 1 $K 0; sendevent $D 0 0 0   # 抬起
+  ```
+
+  中间不 `sleep` 时相邻两次按键约 52ms，正好接近系统按键自动重复的间隔；
+  按下后 `sleep` 再抬起就是按住，系统会照常产生自动重复。
+- 每份 dump 都配上 `dumpsys window windows | grep mCurrentFocus` 里的 Activity 名，
+  光看节点数分不清是哪一页（主页和列表页都是六七个 `View` 一行）。
+- 可复现的起测状态：`am force-stop` + `am start -n com.netease.filmlytv/.activity.LaunchActivity`，
+  约 13 秒后到主界面，焦点在第一行第一张。
 
 ## adb
 
@@ -140,6 +158,9 @@ API19 组合下未生效。音频解码开销小，所以声音一直流畅。
 - `pkill -f` / `pgrep -f` 会匹配到你自己那条命令（命令行里含同样的字符串），
   用 `pkill -f "[l]ogcat -v time"` 这种写法。
 - 重装同签名 APK 会保留数据（登录态、片库缓存）；换签名必须卸载，数据会丢。
+- 盒子走网络 adb 时（经 ZeroTier，2026-12-13 在 `192.168.10.0/24`）：先扫这个网段的
+  TCP 5555 找到它，再 `adb connect <ip>:5555`，之后每条命令都带 `-s <ip>:5555`。
+  IP 会变，每次重新扫。`adb install -r` 33.7MB 的包约 3 分钟，放后台跑。
 
 ## 构建/宿主
 
@@ -395,3 +416,133 @@ App 一进 `LoginActivity` 就崩（`at androidx.appcompat.widget.AppCompatImage
 改用 `v4`/`v5`（`invoke-static/range {v0 .. v5}` 之后不再被使用，两条路径上类型一致）
 后正常。smali 汇编不会报这种错，只有运行时加载类才校验 —— 往已有方法里插分支时，
 新用的寄存器在所有汇合路径上的类型必须一致。
+
+## 焦点落到标题上：4.4 上所有 TextView 都被套成了 Holo 按钮（v1.5.2）
+
+**现象**（v1.5.1，H1）：
+
+- 主界面能把焦点移到「最近观看 / 电影 / 电视剧…」这些行标题上；
+- 播放时下拉选清晰度/字幕/音轨，焦点会经过这三个标题；
+- 电视剧列表里焦点能落到剧名上（和封面分开选），有时像丢了焦点；
+- 播放键、设置条目选中时是方块，选择过程不对劲。
+
+**定位**（当时盒子不在线，全程静态分析 + 复用 2026-10-26 的真机 dump）：
+
+1. 布局里这些标题是普通 `TextView`，没有 `focusable`；上游适配器也没有对它们调
+   `setFocusable`。但 `work/06-tracks/*.xml`（真机 `uiautomator dump`）里主界面
+   20 个 `TextView` 全是 `clickable="true" focusable="true"`，同一屏的
+   LinearLayout / ImageView 都是 `false`；`home8.xml` 里「最近观看」就是 `focused="true"`。
+   最早的 dump（10-26 22:16，v1.4.0，早于 06 补丁）已经这样。
+2. 尺寸对得上 Holo 按钮样式：「最近观看」实测 132×72 px（20sp×4 字 = 120，
+   加左右 padding 4dp×1.5×2 = 12；`minHeight` 48dp×1.5 = 72）；「电影」两个节
+   被 `minWidth` 64dp 撑到 96px。
+3. `aapt2 dump resources` 看 TextView 的默认样式：
+
+   ```text
+   resource 0x7f1200f6 style/Base.Widget.AppCompat.TextView PUBLIC
+     () (style) size=0 parent=0x01030287
+     (v23) (style) size=2 parent=0x01030287
+   ```
+
+   parent 是裸 ID。官方包 minSdk 21，构建时 `-v21` 变体被提升成默认值，
+   `0x01030287` 在 API 21+ 是 `android:Widget.Material.TextView`。
+4. 框架私有样式的 ID 跨版本不稳定。把 SDK 的 `platforms/android-19/data/res`
+   重新编一遍拿到 4.4 的完整样式 ID 表，`0x01030287` 是
+   `Widget_Holo_Light_Button_Borderless`，往上继承到 `Widget.Button`：
+   `focusable/clickable=true`、`minWidth=64dp`、`minHeight=48dp`、
+   `paddingStart/End=4dp`、`gravity=center`。
+
+**根因**：主题的 `android:textViewStyle` → `Widget.AppCompat.TextView` →
+`Base.Widget.AppCompat.TextView`，在 4.4 上接到 Holo 按钮样式。应用主题带
+`viewInflaterClass`，布局里的 `TextView` 都由 `AppCompatTextView` 承担，
+所以**每一个** TextView 都可聚焦、可点击。不是 v1.1~v1.5 补丁引入的，
+从 v1.0.0 回编资源起就在。
+
+> v1.5.0 一节的验证口径「焦点应依次经过：字幕(title) -> 音轨(title) ->
+> 音轨选项(option_btn)」其实就是这个 bug 的表现 —— 官方面板是手风琴，
+> 焦点只在选项按钮之间移动，标题从来不是焦点目标。
+
+**修法**（`patches/09-textview-style/`，只改 `resources.arsc` 4 字节×2）：
+`Base.Widget.AppCompat.TextView` 两个变体的 parent `0x01030287` →
+`0x01030022`（`android:Widget.TextView`，API 1 起公开、各版本同 ID）。
+aapt2 / aapt / apktool 三个解析器回读一致。
+
+**播放键和设置页的「方块」要分开看**：聚焦时的白色实心块是官方样式
+（`bg_filled_button` / `bg_list_setting_item` 的 `state_focused` 填充 `primary` = 白）；
+官方版另有 `stateListAnimator` 的 1.05 倍放大，那是 API 21 属性，4.4 忽略。
+补丁改掉的是这些控件**里面的文字**也能抢焦点、抢确定键，以及文字被撑高、
+多了内边距、居中。（排查时一度以为方块是 Holo 的选中高亮叠在文字上；
+实际应用主题在 4.4 上没有继承框架基础主题，`?android:attr/selectableItemBackground`
+解析不到，TextView 并没有背景。）
+
+**真机验证**（H1，2026-12-13，v1.5.2，已通过）：先在 v1.5.1 上用同一组按键留对照，
+再同签名覆盖成 v1.5.2 逐项走清单。完整的对照表在
+[patches/09-textview-style/README.md](../patches/09-textview-style/README.md)，要点：
+
+| 项 | v1.5.1 | v1.5.2 |
+| --- | --- | --- |
+| 主界面 TextView 可聚焦 | 25 / 25 | 0 / 32 |
+| 「最近观看」标题 | 132×72 px | 120×41 px |
+| 第一行海报按「上」 | 落到行标题 | 直接到工具栏 |
+| 电视剧列表进页面的焦点 | 页面标题「电视剧」 | 第一张封面 |
+| 列表页右 ×12 后的焦点 | 末列封面的评分文字 | 末列封面 |
+| 播放面板的清晰度 / 字幕 / 音轨标题 | 可聚焦（旧版 dump 里被聚焦过 32 次） | 42 px、不可聚焦 |
+| 详情页年份 / 时长标签 | 150×72、177×72 px，可聚焦（旧版 dump） | 29 px、不可聚焦 |
+
+面板里倍速和音轨实际切换并还原、设置页开关逐个确认、`AndroidRuntime:E` 0 条。
+
+### 验证中新发现：主页向下快按时步数不稳
+
+对照时发现：v1.5.2 在主界面上**向下**连按，相邻两次按键间隔约 120ms 以内时，终点不准。
+冷启动后向下连按 17 次（每次 2~5 下，间隔 0~600ms）里有 7 次正确，5 次多走
+（都是 3 连按，走到了第 6 行），4 次少走，**2 次焦点掉到整屏的列表容器上，没有任何高亮**。
+间隔 ≥150ms 的单发、向上连按、行内左右、列表页都准确。v1.5.1 上同样的连按每次都准。
+
+从源码能确认的部分（dpadrecyclerview 1.3.0，主页的纵向列表）：列表滚动进行中
+（`scrollState != IDLE`）按键不会转移焦点，而是被记成一步「待处理滚动」
+（`PendingScrollMovements`，默认最多缓存 10 步），同时停掉当前对齐滚动、
+起 `SearchPivotSmoothScroller` 去找下一项。两个库开关的实测结果和这条路径吻合：
+不做对齐动画（列表不进入滚动中）连按全部正确；不缓存按键就不再多走。
+
+没有查清的部分：缓存的步数为什么会多算或少算；v1.5.1 为什么连按不乱
+（它每按一下同样会引起对齐滚动，只是焦点在行标题和海报之间交替）；
+以及焦点为什么会掉到容器上（库里有「带焦点的条目被回收时列表先自己拿住焦点」
+这条路径，是否就是这次的成因没有验证）。
+
+这是推断、没有验证的部分：官方包在 API 21+ 上 TextView 同样不可聚焦，
+焦点结构和 v1.5.2 相同，所以推断官方版也走同一条库路径；但只在 H1 上试过。
+
+两个缓解方案都在真机上试过（在 `HomePageFragment.L()` 对主页列表 `setAdapter`
+之后加一个库调用）：A `setSmoothFocusChangesEnabled(false)` —— 18 个连按用例
+（向下 14、向上 4）全部正确，代价是主页行间移动没有滑动动画；
+B `setSmoothScrollMaxPendingMoves(0)` —— 不再多走、焦点不再掉到容器，
+但间隔 ≤120ms 的连按不论几下都只前进 2 行。
+**两个都没有做进发布包**，完整数据和取舍见 patches/09-textview-style/README.md，
+构建脚本见 [experimental/README.md](../experimental/README.md)。
+
+**遗留**：
+
+- 主页向下快按的终点问题（上一小节）：本版没有处理，用户试用后反馈正常。
+  如果实际使用中遇到，可以按上一小节的方案 A 处理。
+- 同类冲突还有 77 处（`tools/audit-style-parents.py`）。最要紧的是主题根：
+  `Platform.V21.AppCompat` / `.Light` 的 parent 是 `0x0103022e` / `0x01030241`
+  （API 21+ 的 `Theme.Material` / `Theme.Material.Light`），4.4 上分别是
+  `Preference.RingtonePreference` / `Widget.TextSelectHandle`。所以 4.4 上应用主题
+  没继承到 `Theme.Holo(.Light)`，应用自己没覆盖的 `?android:attr/…` 都解析不到
+  （`textColorPrimary`、`textAppearance*`、`selectableItemBackground`、
+  `windowAnimationStyle`…）。影响面大（约 150 个框架主题属性一起生效），
+  需要真机逐页验证，v1.5.2 已验收，这一项仍待单独处理。
+- 其余多是 `Base.TextAppearance.AppCompat.*` / `Base.Widget.AppCompat.*` 指到无关样式，
+  应用自己的样式基本都覆盖了字号和颜色，暂未发现可见影响。
+
+**怎么排查同类问题**：
+
+```bash
+python3 tools/audit-style-parents.py <apk> --cache /tmp/api19-style-ids.txt
+```
+
+脚本列出 APK 里每个 style 的框架 parent 在 4.4 上是什么：公开样式的 ID 各版本
+一致，没问题；私有样式会撞成别的样式。私有样式的 ID 表靠重新编译 SDK 的
+android-19 框架资源得到（`aapt package -f -m -x -J out -M AndroidManifest.xml -S res`，
+先删掉 `values/symbols.xml`，manifest 用 `package="android"` 的空壳），
+读 `out/android/R.java` 的 `class style` 即可。

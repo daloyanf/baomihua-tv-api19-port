@@ -6,12 +6,13 @@
 
 > **🤖 纯 AI 驱动工程声明（100% AI-Driven Project）**：  
 > 本项目是一个**纯 AI 辅助主导的逆向工程与系统移植项目**。  
-> 全流程的逆向分析、Dalvik 字节码补丁、Native 兼容垫片开发、JNI 适配与播放链路排障，均由 **ZCode + REA + GLM + DeepSeek + Gemini** 协同完成：
+> 全流程的逆向分析、Dalvik 字节码补丁、Native 兼容垫片开发、JNI 适配与播放链路排障，均由 **ZCode + REA + DeepSeek Harness + GLM + DeepSeek + Gemini + MiniMax** 协同完成：
 > - **ZCode**：全流程开发 Agent 与多工具协同编排中枢。
 > - **REA (Reverse Engineer Anything)**：深度逆向分析套件（静态反编译、ELF 依赖及符号差集比对、Dalvik 数据流追踪与真机取证）。
-> - **GLM + DeepSeek + Gemini**：多大模型矩阵联合攻坚——负责分析崩溃调用栈、编写底层 C 兼容垫片、重构 Smali 字节码、抹平 VLC JNI 接口断层、重构 SurfaceView 渲染层及 Leanback 遥控器交互逻辑。
+> - **DeepSeek Harness（dsh）**：DeepSeek 开源的 Agent 运行框架，模型、工具、会话、沙箱等均为可替换的插件，负责让模型在真实仓库里读写文件、执行命令、连续完成多步任务。
+> - **GLM + DeepSeek + Gemini + MiniMax**：多大模型矩阵联合攻坚——负责分析崩溃调用栈、编写底层 C 兼容垫片、重构 Smali 字节码、抹平 VLC JNI 接口断层、重构 SurfaceView 渲染层及 Leanback 遥控器交互逻辑。
 
-- **最新安装包下载**：[Releases → v1.5.1](https://github.com/daloyanf/baomihua-tv-api19-port/releases/tag/v1.5.1)
+- **最新安装包下载**：[Releases → v1.5.2](https://github.com/daloyanf/baomihua-tv-api19-port/releases/tag/v1.5.2)
 - **目标设备**：当贝 H1 智能电视盒子
 - **上游基线**：网易爆米花 TV 官方版 `v2.6.22`（包名 `com.netease.filmlytv`）
 
@@ -45,11 +46,12 @@
 
 ## 纯 AI 协作：逆向与适配演进历程
 
-整个项目由 AI 从零推导问题本质、定位崩溃根因并产出可靠补丁，分为六个递进阶段：
+整个项目由 AI 从零推导问题本质、定位崩溃根因并产出可靠补丁，按版本逐阶段推进：
 
 | 版本 | 发布日期 | 攻坚阶段 | AI 协作攻克的核心问题 |
 | :--- | :--- | :--- | :--- |
-| **v1.5.1** | 2026-12-05 | **换季弹窗 / 图标着色** | 修选季弹窗在 4.4 上的两处问题（条目引 `<vector>` 崩进程；`showAsDropDown` 把弹窗放到屏幕外）；修上游 `TintCompat` 空实现导致 `app:tint` 失效、主界面右上角按钮聚焦时白底白图标（**当前推荐**） |
+| **v1.5.2** | 2026-12-13 | **TextView 默认样式** | 定位 4.4 上所有 TextView 被套成 Holo 按钮样式（可聚焦/可点击）：官方包把 TextView 默认样式的 parent 存成裸 ID `0x01030287`，在 4.4 上是 `Widget.Holo.Light.Button.Borderless`。遥控器焦点会落到行标题、播放面板标题、封面剧名上，标签还会抢确定键。改回公开的 `Widget.TextView`，只动 `resources.arsc` 里 4 字节×2（**当前推荐**，已在 H1 真机验证并经实际试用确认） |
+| **v1.5.1** | 2026-12-05 | **换季弹窗 / 图标着色** | 修选季弹窗在 4.4 上的两处问题（条目引 `<vector>` 崩进程；`showAsDropDown` 把弹窗放到屏幕外）；修上游 `TintCompat` 空实现导致 `app:tint` 失效、主界面右上角按钮聚焦时白底白图标 |
 | **v1.5.0** | 2026-10-27 | **轨道菜单交互** | 攻克官方 VLC 引擎轨道描述与原版 Java 反序列化协议不一致的问题（纯文本 vs JSON 结构）；修复老旧 Leanback 布局在 4.4 上高度计算错误导致字幕/音轨菜单无法到达的遥控器导航缺陷 |
 | **v1.4.0** | 2026-10-26 | **海思硬件解码** | 彻底剥离网易自编译 VLC 播放引擎，引入官方成熟版 VLC 3.6.2 动态库；多模型协作抹平 9 处 JNI 签名与传参断层，成功挂接当贝 H1 的 `OMX.hisi` 硬件解码器，**1080p 视频 CPU 占用从软解的 60%+ 骤降至 10% 左右** |
 | **v1.3.0** | 2026-10-23 | **渲染策略与起播** | 逆向定位并屏蔽服务端向老旧设备下发的不当软解参数（`renderer=soft_gles2`、`glconv=none`）避免花屏卡顿；修复详情页在 API 19 上因为 BottomSheet/Insets 引起的 Dalvik 崩溃，打通直接起播通路 |
@@ -81,7 +83,7 @@
 
 ## 安装与使用说明（当贝 H1）
 
-1. **下载安装包**：从 [Releases 页面](https://github.com/daloyanf/baomihua-tv-api19-port/releases/tag/v1.5.1) 下载最新的 `baomihua-tv-2.6.22-api19-1.5.1.apk`。
+1. **下载安装包**：从 [Releases 页面](https://github.com/daloyanf/baomihua-tv-api19-port/releases/tag/v1.5.2) 下载最新的 `baomihua-tv-2.6.22-api19-1.5.2.apk`。
 2. **务必先卸载官方版**：由于适配包经过了二次解包与补丁重签名，Android 系统禁止相同包名覆盖安装不同签名的 APK。若此前安装过官方版本，**必须先卸载原版**再安装本包。
    > v1.5.1 起换了签名证书（旧密钥库在系统重装时丢失），所以从 v1.0.0~v1.5.0 升级也要**先卸载**旧适配包（登录态和本地缓存会丢，需重新扫码登录）；v1.5.1 及之后用新证书的包可互相覆盖安装。
 3. **安装方式**：将 APK 拷入 U 盘插入当贝 H1 安装，或使用 adb 命令行直装：
@@ -90,7 +92,7 @@
    adb uninstall com.netease.filmlytv
    
    # 安装适配版 APK
-   adb install baomihua-tv-2.6.22-api19-1.5.1.apk
+   adb install baomihua-tv-2.6.22-api19-1.5.2.apk
    ```
 4. **启动与使用**：打开应用，使用手机端“网易爆米花”App 扫码登录。在播放界面按遥控器「下键」可唤出清晰度/字幕/音轨菜单。
 
@@ -105,7 +107,7 @@ A：老旧 Android 电视盒子生态极其碎片化。本项目初衷即为个�
 A：海思 Hi3798MV310 是一颗百元级 1080p 芯片，其硬件 VPU 解码管道官方上限就是 1080p（1920×1088），Android 4.4 底层图形合成器亦无承载 4K 纹理缓冲区的能力。若挂载的网盘或流媒体源支持服务端转码（如 115、123、Emby 等），可按下键在清晰度中选择 1080p 播放；若为 WebDAV 直连原生 4K 文件，客户端无法强制下变换，只能黑屏。
 
 **Q：这真的是完全由 AI 做的吗？**  
-A：是的。整个项目从反编译 APK、分析符号差集、C 语言胶水代码（libcompat）、Smali 补丁注入、VLC 动态库移植，到真机崩溃日志定位，100% 由 **ZCode 搭配 REA 与 LLM 矩阵（GLM / DeepSeek / Gemini）**自动化推导完成。人类仅负责在当贝 H1 电视上插线、按遥控器核验与提供真机现象反馈。
+A：是的。整个项目从反编译 APK、分析符号差集、C 语言胶水代码（libcompat）、Smali 补丁注入、VLC 动态库移植，到真机崩溃日志定位，100% 由 **ZCode、DeepSeek Harness 搭配 REA 与 LLM 矩阵（GLM / DeepSeek / Gemini / MiniMax）**自动化推导完成。人类仅负责在当贝 H1 电视上插线、按遥控器核验与提供真机现象反馈。
 
 ---
 
@@ -126,9 +128,11 @@ A：是的。整个项目从反编译 APK、分析符号差集、C 语言胶水�
 │   ├── 05-engine-swap/   # 阶段五：置换官方 VLC 3.6.2 引擎接海思硬解
 │   ├── 06-tracks/        # 阶段六：清晰度/字幕/音轨菜单修复
 │   ├── 07-season-popup/  # 阶段七：选季弹窗（vector 崩溃 + 弹窗定位）
-│   └── 08-toolbar-tint/  # 阶段八：API19 上 app:tint 生效（右上角按钮图标）
+│   ├── 08-toolbar-tint/  # 阶段八：API19 上 app:tint 生效（右上角按钮图标）
+│   └── 09-textview-style/ # 阶段九：4.4 上 TextView 被套成 Holo 按钮样式（焦点落到标题上）
 ├── shim/                 # Native 兼容层源码（libcompat.c，补齐 28 个基础系统函数）
-├── tools/                # 自动化符号扫描、vector 隐患扫描与基于录屏的取帧脚本
+├── tools/                # 自动化符号扫描、vector 隐患扫描、框架样式 parent 冲突扫描与基于录屏的取帧脚本
+├── experimental/         # 试验方案（不是发布版本，也不在上面的阶段流程里）
 └── release/              # 各版本发布记录与文件摘要
 ```
 
