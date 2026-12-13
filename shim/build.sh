@@ -8,7 +8,7 @@
 #
 # 用法：ZIG=/path/to/zig DEVLIBS=/path/to/devlib ./build.sh
 set -e
-ZIG=${ZIG:-/tmp/zig-linux-x86_64-0.13.0/zig}
+: "${ZIG:?ZIG=zig 可执行文件的路径（0.13.0）}"
 DEVLIBS=${DEVLIBS:-$(cd "$(dirname "$0")/.." && pwd)/work/devlib}
 HERE=$(cd "$(dirname "$0")" && pwd)
 

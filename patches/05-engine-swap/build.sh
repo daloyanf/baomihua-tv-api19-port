@@ -65,7 +65,9 @@
 # =============================================================================
 set -euo pipefail
 
-BASE=${BASE:-/mnt/Others/baomihua-tv-api19-port/release/baomihua-tv-2.6.22-api19-1.3.0.apk}
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$HERE/../.." && pwd)
+BASE=${BASE:-$ROOT/release/baomihua-tv-2.6.22-api19-1.3.0.apk}
 KS=${KEYSTORE:-$HOME/.android-keys/walldav.jks}
 BT=${BUILD_TOOLS:-$HOME/android-sdk/build-tools/33.0.1}
 SWAPLIB=${SWAPLIB:-/tmp/hwtest/swap/lib/armeabi-v7a}
