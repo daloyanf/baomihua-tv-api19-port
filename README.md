@@ -118,3 +118,13 @@ release/        发布说明与校验值
 ## 许可证
 
 [MIT](LICENSE)
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=daloyanf%2Ffilmly-tv-dangbei-h1&type=date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=daloyanf/filmly-tv-dangbei-h1&type=date&theme=dark&legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=daloyanf/filmly-tv-dangbei-h1&type=date&legend=top-left" />
+    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=daloyanf/filmly-tv-dangbei-h1&type=date" />
+  </picture>
+</a>
