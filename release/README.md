@@ -1,8 +1,56 @@
 # 发布说明
 
-当前最新：**v1.6.0**（2026-12-19）
+当前最新：**v1.6.1**（2026-12-19）
 
-v1.6.0 是 `main` 分支基于官方 2.6.27 的新起点，只此一个版本；更早的 2.6.22 版本（v1.0.0–v1.5.2）在 `legacy/2.6.22-api19` 分支。
+v1.6.1 是 `main` 分支基于官方 2.6.27 的最新修复版；v1.6.0 是 2.6.27 重新适配 Android 4.4 的首个版本，更早的 2.6.22 版本（v1.0.0–v1.5.2）在 `legacy/2.6.22-api19` 分支。
+
+---
+
+## v1.6.1 — 修复 4.4 上残留的旧式标题栏（2026-12-19）
+
+> **状态：已安装到当贝 H1 真机验证（首页、详情页、播放窗口几何）。**
+
+| 项目 | 内容 |
+| --- | --- |
+| 文件 | `baomihua-tv-2.6.27-api19-1.6.1.apk` |
+| 大小 | 56,942,730 字节 |
+| sha256 | `856860f7fb578cf6cfce96b58ac5a76a8b5ce181dd16accf32464c8ad3978fdf` |
+| 基于 | 官方 2.6.27（同 v1.6.0） |
+| 签名 | 同 v1.6.0 / v1.5.2（证书 SHA-256 `ca411cf8…`），可直接覆盖安装 |
+
+### 修复内容
+
+用户反馈 v1.6.0 上三个新现象，根因相同：`Theme.Filmly` 在 4.4 上漏了
+`android:windowNoTitle=true`（v1.6.0 只补了 `android:windowActionBar=false`；v1.5.2 的
+2.6.22 版里有这条）。`windowActionBar=false` 只关 ActionBar，4.4 的 PhoneWindow 仍会
+加载旧式 25dp（实际 38px）标题栏 `TextView @android:id/title`，文字是应用名：
+
+1. 主界面左上角多出的纯白「网易爆米花」（下面另有应用自己的 Logo + 标题）；
+2. 16:9 播放画面左右各 34px 黑边：标题栏把内容区压成 1920×1042，播放器按 16:9 只能
+   适配到 1852×1042（`SurfaceView pos=(34,38) size=(1852,1042)`）；
+3. 暂停时顶部多出的一条：就是这条 38px 标题栏，和播放器自己的标题条叠在一起。
+
+修法：新增 `patches/upstream-2.6.27/fix_window_title.py`，在解码后的
+`res/values/styles.xml` 给 `Theme.Filmly` 补上
+`<item name="android:windowNoTitle">true</item>`；已接入 `build.sh`，`verify_tree.py --fixed`
+摘要更新为 `56a7326d…`（19,284 个文件）。
+
+### 真机验证（2026-12-19，H1）
+
+- 主界面 `uiautomator dump`：decor 里不再有 `android:id/title` 节点，
+  `homepage_fragment_container` 从 `[0,0][1920,1080]` 开始；抓帧确认左上角只剩一处
+  Logo + 标题。
+- 详情页内容区 `[0,0][1920,1080]`。
+- 播放/暂停：`video_layout` 为 `[0,0][1920,1080]`；`dumpsys window windows` 里三个
+  `SurfaceView` 均为 `WM.LayoutParams{(0,0)(1920x1080) …}`（修复前是
+  `(34,38)(1852x1042)` / `(34,38)(1920x1042)`）；播放器标题条从 `y=0` 开始，不再有
+  38px 偏移。
+- 全量包 `release/baomihua-tv-2.6.27-api19-1.6.1.apk` 已 `adb install -r` 到 H1。
+
+静态验证：`verify_tree.py` 基线（19,283 文件，`4ac57c30…`）与修复（19,284 文件，
+`56a7326d…`）通过；`apksigner verify --print-certs` 证书同前；`zipalign -c -p 4` 通过；
+manifest 同 v1.6.0（sdkVersion 19、versionName 2.6.27、versionCode 1400、targetSdk 29）；
+产物 56,942,730 字节，sha256 `856860f7…`。
 
 ---
 
@@ -110,7 +158,8 @@ v1.6.0 是 `main` 分支基于官方 2.6.27 的新起点，只此一个版本；
   SHA-256 `ca411cf8…`）；`zipalign -c -p 4` 通过；manifest `minSdkVersion=19`、
   `versionName=2.6.27`、`versionCode=1400`、`targetSdkVersion=29`。
 - `verify_tree.py` 基线（19,283 个文件，`4ac57c30…`）与修复后（19,284 个文件，多
-  一个 `librootca.so`，`bb09936f…`）均通过；忽略 `build/` 与 smali 注释。
+  一个 `librootca.so`）均通过，忽略 `build/` 与 smali 注释（v1.6.0 发布时修复树摘要为
+  `bb09936f…`；v1.6.1 增加 `fix_window_title.py` 后为 `56a7326d…`）。
 - 从入库脚本从零重建，APK 的 1628 个条目与发布包 CRC 全等（dex、`resources.arsc`、
   `libvlc.so`、`librootca.so` 逐字节相同；只有 ZIP 时间戳不同）。
 - `librootca.so` 由 NDK r28c 现编，字节可复现；换 NDK 版本要同步
@@ -159,11 +208,11 @@ v1.6.0 是 `main` 分支基于官方 2.6.27 的新起点，只此一个版本；
 
 ```bash
 # 已是 v1.5.1 或更新的适配包：同签名，直接覆盖升级，登录态和缓存保留
-adb install -r baomihua-tv-2.6.27-api19-1.6.0.apk
+adb install -r baomihua-tv-2.6.27-api19-1.6.1.apk
 
 # 装过官方版，或 v1.5.0 及更早的适配包：先卸载（签名不同，直接 -r 会失败）
 adb uninstall com.netease.filmlytv
-adb install baomihua-tv-2.6.27-api19-1.6.0.apk
+adb install baomihua-tv-2.6.27-api19-1.6.1.apk
 ```
 
 首次启动需要手机扫码登录。

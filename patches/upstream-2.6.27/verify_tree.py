@@ -17,7 +17,7 @@ import os
 import sys
 
 BASELINE_DIGEST = "4ac57c309229d496e51ae2c36a12a9a3a9f063938741e00fe3c45b864fa42091"
-FIXED_DIGEST = "bb09936fcfd0efd883baff89fb8de7123fbf5a60dbba1bf2e637ed4f7d042b4a"
+FIXED_DIGEST = "56a7326dd1a0aabd8918d3e0cf0d6db41d83c2d164742dc2615602a74d8be28c"
 # librootca.so 由 NDK clang 编出，下面的摘要对应 r28c（28.2.13676358）
 EXPECTED_FILES = {"--baseline": 19283, "--fixed": 19284}
 

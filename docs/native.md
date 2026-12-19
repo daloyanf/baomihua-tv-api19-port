@@ -1,6 +1,6 @@
 # 原生库：VLC 3.6.2 与 libvlc.so 的原地补丁
 
-v1.6.0 的 native 部分只有一处定制：官方 VLC 3.6.2 的 `libvlc.so` 在 4.4 上的四处
+v1.6.0/1.6.1 的 native 部分只有一处定制：官方 VLC 3.6.2 的 `libvlc.so` 在 4.4 上的四处
 等长原地补丁，加一个伴生库 `librootca.so`（都在
 `patches/upstream-2.6.27/fix_libvlc.py`）。下面先记 Android 4.4 链接器的几条约束
 （决定为什么只能改字节、为什么用 NEEDED 顶替），再列补丁点与核对方法。
@@ -18,7 +18,7 @@ v1.6.0 的 native 部分只有一处定制：官方 VLC 3.6.2 的 `libvlc.so` �
   导出函数仍解析到它自己的定义。要改行为只能改字节。
 - 背景：2.6.22 时期（v1.0.0~v1.5.2，`legacy/2.6.22-api19` 分支）设备裁剪版 libc
   缺 28 个符号，用自编的 `libcompat.so`/`libcompatshim.so` 兜底（源码在该分支的
-  `shim/`）。v1.6.0 沿用 v1.5.2 包里的垫片文件、给 8 个库保留 `libcompatshim.so` 的
+  `shim/`）。v1.6.0/1.6.1 沿用 v1.5.2 包里的垫片文件、给 8 个库保留 `libcompatshim.so` 的
   NEEDED 注入，但 `libvlc.so` 是官方 VLC 3.6.2 构建，已不依赖它们。
 
 ## libvlc.so 的原地补丁与伴生库 librootca.so

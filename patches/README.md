@@ -1,10 +1,10 @@
 # 补丁
 
-`upstream-2.6.27/` 是 v1.6.0 的全部补丁与一键构建脚本：把官方 BaoMiHua-TV 2.6.27 包适配成 Android 4.4（API19）可用的 `baomihua-tv-2.6.27-api19-1.6.0.apk`。
+`upstream-2.6.27/` 是 v1.6.1 的全部补丁与一键构建脚本：把官方 BaoMiHua-TV 2.6.27 包适配成 Android 4.4（API19）可用的 `baomihua-tv-2.6.27-api19-1.6.1.apk`。
 
 ```bash
 BASE=work/upstream/BaoMiHua-TV-2.6.27.apk \
-OUT=release/baomihua-tv-2.6.27-api19-1.6.0.apk \
+OUT=release/baomihua-tv-2.6.27-api19-1.6.1.apk \
 KS_PASS=$(cat ~/.android-keys/walldav.pass) \
 ./patches/upstream-2.6.27/build.sh
 ```

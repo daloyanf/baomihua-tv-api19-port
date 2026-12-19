@@ -4,7 +4,7 @@
 
 NetEase Filmly TV (网易爆米花 TV) for the Dangbei H1 TV box (Android 4.4.2). The official app requires Android 5.0 or newer. This project provides a build that runs on Android 4.4, along with all patches and build scripts.
 
-The current release, **v1.6.0**, is adapted from official **2.6.27** for Android 4.4 (the fresh start on `main`); the earlier 2.6.22 releases (v1.0.0–v1.5.2) live on the `legacy/2.6.22-api19` branch.
+The current release, **v1.6.1**, is adapted from official **2.6.27** for Android 4.4 (`main`); the earlier 2.6.22 releases (v1.0.0–v1.5.2) live on the `legacy/2.6.22-api19` branch.
 
 ## Screenshots
 
@@ -20,12 +20,14 @@ Dangbei H1 screenshots (taken on v1.5.2; the UI is unchanged).
 
 | Item | Details |
 | :--- | :--- |
-| Latest release | v1.6.0 (2026-12-19) · [Releases](https://github.com/daloyanf/filmly-tv-dangbei-h1/releases/latest) |
+| Latest release | v1.6.1 (2026-12-19) · [Releases](https://github.com/daloyanf/filmly-tv-dangbei-h1/releases/latest) |
 | Target device | Dangbei H1 (HiSilicon Hi3798MV310 / 1GB RAM / Android 4.4.2) |
 | Upstream version | Official Filmly TV v2.6.27 (`com.netease.filmlytv`) |
 | Scope | Adapted and tested on the Dangbei H1 only; other Android 4.4 devices are untested |
 
 > v1.6.0 is based on official 2.6.27. It re-applies all API19 adaptations from v1.0.0–v1.5.2 and fixes videos on Tianyi Cloud (189) failing to play, multi-minute stalls when seeking on HTTP/1.1 sources, the season popup, remaining `RippleDrawable` references, and crashes in the "cache size" and "external storage" settings pages. On a real H1 (2026-12-18~19) it was verified for launch, home, detail, playback and the options panel, the season popup, search/input pages, start/seek/resume on Tianyi Cloud and Quark sources, and those two settings pages. The remaining items rely on the full v1.5.2 device testing and await re-verification.
+>
+> v1.6.1 removes the leftover legacy 38px framework title bar on Android 4.4 (`android:windowNoTitle=true` added to `Theme.Filmly`): this fixes the duplicated white "网易爆米花" at the top-left of the home screen, the side black bars on 16:9 playback, and the extra bar at the top when paused.
 
 ## Feature status
 
@@ -54,11 +56,11 @@ Not verified: HEVC / H.265 playback, subtitle switching, switching to a quality 
 
 ## Installation
 
-1. Download `baomihua-tv-2.6.27-api19-1.6.0.apk` from [Releases](https://github.com/daloyanf/filmly-tv-dangbei-h1/releases/latest). Checksums are in [`release/SHA256SUMS`](release/SHA256SUMS).
+1. Download `baomihua-tv-2.6.27-api19-1.6.1.apk` from [Releases](https://github.com/daloyanf/filmly-tv-dangbei-h1/releases/latest). Checksums are in [`release/SHA256SUMS`](release/SHA256SUMS).
 2. Copy it to the box on a USB drive, or run:
 
    ```bash
-   adb install -r baomihua-tv-2.6.27-api19-1.6.0.apk
+   adb install -r baomihua-tv-2.6.27-api19-1.6.1.apk
    ```
 
 **Uninstall first in these cases, or installation will fail:**
@@ -68,7 +70,7 @@ Not verified: HEVC / H.265 playback, subtitle switching, switching to a quality 
 
 ```bash
 adb uninstall com.netease.filmlytv
-adb install baomihua-tv-2.6.27-api19-1.6.0.apk
+adb install baomihua-tv-2.6.27-api19-1.6.1.apk
 ```
 
 Uninstalling removes the sign-in state and cache, so you will need to sign in again. Builds from v1.5.1 onward can be installed over each other.
@@ -82,9 +84,10 @@ Uninstalling removes the sign-in state and cache, so you will need to sign in ag
 
 | Version | Date | Main changes |
 | :--- | :--- | :--- |
+| v1.6.1 | 2026-12-19 | Removed the leftover legacy title bar on Android 4.4: fixes the duplicated white "网易爆米花" at the top-left of the home screen, the side black bars on 16:9 playback, and the extra bar at the top when paused (`android:windowNoTitle=true` added to `Theme.Filmly`) |
 | v1.6.0 | 2026-12-19 | Adapted official 2.6.27 for Android 4.4 again: fixed the season popup, remaining RippleDrawable references, settings page crashes, and Tianyi Cloud (189) videos failing to play (94 missing root certificates added; HTTP/1.1 seek stalls removed) |
 
-Earlier 2.6.22 releases (v1.5.2 and older) are on the local `legacy/2.6.22-api19` branch; see the release notes on that branch for their history. Details for v1.6.0 are in [`release/README.md`](release/README.md) (Chinese).
+Earlier 2.6.22 releases (v1.5.2 and older) are on the local `legacy/2.6.22-api19` branch; see the release notes on that branch for their history. Details for v1.6.1 are in [`release/README.md`](release/README.md) (Chinese).
 
 ## Repository layout
 

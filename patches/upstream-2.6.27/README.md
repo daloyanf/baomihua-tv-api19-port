@@ -1,18 +1,18 @@
-# upstream-2.6.27：官方 2.6.27 的 Android 4.4（API19）适配（v1.6.0）
+# upstream-2.6.27：官方 2.6.27 的 Android 4.4（API19）适配（v1.6.1）
 
 ## 背景
 
 2026-12-18 官方 TV 版最新为 **2.6.27**（versionCode `1400`，minSdk 21）。
 它重新做了 R8 混淆/压缩，和 2.6.22（v1.0.0–v1.5.2，`legacy/2.6.22-api19` 分支）
 不再是同一套类名、资源 ID 和 native 接口；旧的阶段补丁锚点不能直接复用。
-本目录是 v1.6.0 的全部改动：精确的 smali/资源/manifest diff（`tree.patch`）、
+本目录是 v1.6.1 的全部改动（2.6.27 的 API19 适配 + v1.6.1 标题栏修复）：精确的 smali/资源/manifest diff（`tree.patch`）、
 native 库处理、修复脚本和一键构建脚本。
 
 ## 复现构建
 
 ```bash
 BASE=work/upstream/BaoMiHua-TV-2.6.27.apk \
-OUT=release/baomihua-tv-2.6.27-api19-1.6.0.apk \
+OUT=release/baomihua-tv-2.6.27-api19-1.6.1.apk \
 KS_PASS=$(cat ~/.android-keys/walldav.pass) \
 ./patches/upstream-2.6.27/build.sh
 # H1 用的 slim 包（去掉 lib/arm64-v8a/*）：加 SLIM=1
@@ -32,6 +32,7 @@ KS_PASS=$(cat ~/.android-keys/walldav.pass) \
 | `fix_popup.py` | 修 2.6.27 选季弹窗在 API19 上落到屏幕外：本地详情路径 `androidx/lifecycle/e0`（`c8/k` 弹窗）改 `showAtLocation(root,0,0,0)`；Emby 路径 `p6/t`、`p6/u` 改 `showAtLocation` 并手工计算锚点坐标 |
 | `fix_settings_vectors.py` | 设置页「缓存总大小 / 外置存储」里的 6 个 vector 换成 `res/` 下的 PNG |
 | `fix_libvlc.py` | 对官方 `libvlc.so` 做四处等长原地补丁（`gnutls_bye` 不再读空旧连接、GnuTLS 信任目录指向应用私有目录、该目录按 PEM 而不是 DER 读、`NEEDED libstdc++.so → librootca.so`），并用 NDK clang 现编伴生库 `librootca.so`；校验 sha256（见 [docs/native.md](../../docs/native.md)） |
+| `fix_window_title.py` | 给 `Theme.Filmly` 补上 `android:windowNoTitle=true`（4.4 上父样式链解析不到这条，`windowActionBar=false` 只关 ActionBar，旧式 38px 标题栏仍会出现，导致主界面重复「网易爆米花」、播放画面被压成 1852x1042 留下左右黑边） |
 | `patch_textview_style.py` | 只改 `resources.arsc`：`Base.Widget.AppCompat.TextView` 的 parent `0x01030287 → 0x01030022` |
 | `rootca/` | `librootca.c`（把缺的根证书写到应用数据目录）、`ca-certificates.crt`（Mozilla 根证书包）、`android-4.4-system-ca.sha256`（4.4 系统库 156 个根的摘要，用来求差集） |
 
@@ -112,14 +113,15 @@ KS_PASS=$(cat ~/.android-keys/walldav.pass) \
 
 ## 静态验证
 
-- 产物：`release/baomihua-tv-2.6.27-api19-1.6.0.apk`（56,942,730 字节，sha256
-  `2f2be4fbc6a434d5d0b2d06e246042853c920af9d85a3d4d3aa2e72d6f59ab9a`）。
+- 产物：`release/baomihua-tv-2.6.27-api19-1.6.1.apk`（56,942,730 字节，sha256
+  `856860f7fb578cf6cfce96b58ac5a76a8b5ce181dd16accf32464c8ad3978fdf`；v1.6.0 时为
+  `2f2be4fb…`）。
 - `apksigner verify --print-certs` 通过，证书与 v1.5.2 相同
   （`CN=walldav, OU=yan, O=yanfist, L=CN`，SHA-256 `ca411cf8…`）。
 - `zipalign -c -p 4` 通过；manifest：sdkVersion 19、versionName 2.6.27、
   versionCode 1400、targetSdk 29。
 - `verify_tree.py` 基线（19,283 个文件，`4ac57c30…`）与修复后（19,284 个文件，多
-  一个 `librootca.so`，`bb09936f…`）均通过。
+  一个 `librootca.so`，`56a7326d…`）均通过。
 - 从入库脚本从零重建，APK 的 1628 个条目与发布包 CRC 全等（dex、`resources.arsc`、
   `libvlc.so`、`librootca.so` 逐字节相同；只有 ZIP 时间戳不同）。
 - dex method_ids：classes.dex 60,105；classes2.dex 5,611；classes3.dex 35,527。
@@ -150,6 +152,11 @@ KS_PASS=$(cat ~/.android-keys/walldav.pass) \
   - 夸克回归：《逃学威龙 3》《我的丑娘》第 16 集《瑞奇宝宝》正常起播。
   - 「缓存总大小」单选列表与「管理外置存储资源」页面正常；`dropbox` 只有当天修复前
     （05:45）的一条旧记录，无新增崩溃。
+  - v1.6.1 标题栏修复：主界面 decor 不再有 `TextView android:id/title`（「网易爆米花」），
+    首页/详情内容区为 `[0,0][1920,1080]`，抓帧只剩一处 Logo + 标题；播放/暂停时
+    `video_layout` 为 `[0,0][1920,1080]`，三个 `SurfaceView` 窗口都是
+    `(0,0)(1920x1080)`（修复前 `(34,38)(1852x1042)` / `(34,38)(1920x1042)`）；
+    全量 `release/baomihua-tv-2.6.27-api19-1.6.1.apk` 已 `adb install -r` 到 H1。
 - 未直接覆盖：4K 片源的实际画面（`SurfaceView` 抓不到帧，且测到的翼网盘片子都是 4K，
   受下方已知限制影响）；外置存储设备列表（要插 U 盘才进得去）；Sentry 反馈对话框；
   Emby 数据源的选季弹窗分支；`TextInputLayout`/`Chip`/`datepicker` 在应用 UI 没有直接

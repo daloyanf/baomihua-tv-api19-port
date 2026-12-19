@@ -1,6 +1,6 @@
 # 排障与实战坑（当贝 H1 / Android 4.4.2）
 
-v1.6.0（官方 2.6.27 适配）的排障记录与 H1 平台经验。早期 2.6.22 版本（v1.0.0–v1.5.2）的
+v1.6.0/v1.6.1（官方 2.6.27 适配）的排障记录与 H1 平台经验。早期 2.6.22 版本（v1.0.0–v1.5.2）的
 记录见 `legacy/2.6.22-api19` 分支配套的 `docs/troubleshooting.md`。
 
 ## 日志
@@ -171,6 +171,36 @@ python3 tools/audit-style-parents.py <apk> --cache /tmp/api19-style-ids.txt
   `BlurTarget` 去 `RenderNode`、`OfflineCacheService` 去 `AUDIO_ATTRIBUTES_DEFAULT`。
 - 2.6.27 的 R8 重混淆使得旧类名锚点全部变化，精确改动和一键重放见
   `patches/upstream-2.6.27/` 与 `release/README.md`。
+
+## 4.4 上多出旧式标题栏：重复「网易爆米花」/ 播放左右黑边 / 暂停顶部白条（v1.6.1 修复）
+
+**现象**（v1.6.0 真机反馈）：
+- 主界面左上角多出一行纯白的「网易爆米花」（下方另有应用自己的 Logo + 标题，共两个）；
+- 播放 16:9 画面左右各有一条黑边，画面没有铺满 1920x1080；
+- 暂停时顶部多一条白色/透明的东西。
+
+**原因**：`Theme.Filmly` 的父样式链在 4.4 上解析不到 framework 的
+`android:windowNoTitle`。`tree.patch` 只补了 `android:windowActionBar=false`：它关掉了
+ActionBar，但 PhoneWindow 仍会加载 `screen_title.xml` 的旧式 25dp 标题栏
+（`TextView @android:id/title`，文字是应用名）。`uiautomator dump` 可直接看到：
+- 主界面 decor 顶部 `FrameLayout [0,0][1920,38]` 里有
+  `TextView android:id/title text='网易爆米花' [0,0][1920,38]`；
+- 所有 Activity 的内容区变成 `[0,38][1920,1080]`（1920x1042）。
+播放器按 16:9 适配 `video_layout`：1042 高只能容纳 1852 宽
+（`SurfaceFlinger` 里 `SurfaceView pos=(34,38) size=(1852,1042)`），所以左右各 34px 黑边；
+暂停显示控制条时，顶部同时出现这条 38px 标题栏和播放器自己的标题条，看起来就是多出的顶部条。
+
+**修法**：`fix_window_title.py` 在解码后的 `res/values/styles.xml` 里给 `Theme.Filmly`
+补 `<item name="android:windowNoTitle">true</item>`（与 v1.5.2 的 2.6.22 版一致），
+已并入 `build.sh` 的修复步骤，`verify_tree.py` 的 `--fixed` 摘要相应更新。
+
+**验证**（2026-12-19，H1 真机；先装 slim 测试包，后换装全量 v1.6.1 包）：
+- 主界面 `uiautomator dump`：decor 里不再有 `android:id/title` 节点，`homepage_fragment_container`
+  从 `[0,0][1920,1080]` 开始；截图确认左上角只剩一个 Logo + 标题；
+- 详情页内容区 `[0,0][1920,1080]`；
+- 播放/暂停时 `dumpsys window windows` 的三个 `SurfaceView` 都是
+  `WM.LayoutParams{(0,0)(1920x1080) …}`（修复前是 `(34,38)(1852x1042)` / `(34,38)(1920x1042)`），
+  `video_layout` 为 `[0,0][1920,1080]`，播放器自己的标题条从 `y=0` 开始、不再有 38px 偏移。
 
 ## 翼网盘（天翼）视频提示「获取播放地址失败」/ 一直加载 0%（v1.6.0）
 

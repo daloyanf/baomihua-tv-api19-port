@@ -1,6 +1,6 @@
 # 构建步骤
 
-v1.6.0 一条命令：官方 2.6.27 包 → `release/baomihua-tv-2.6.27-api19-1.6.0.apk`。全部补丁和脚本都在 `patches/upstream-2.6.27/`。
+v1.6.1 一条命令：官方 2.6.27 包 → `release/baomihua-tv-2.6.27-api19-1.6.1.apk`。全部补丁和脚本都在 `patches/upstream-2.6.27/`。
 
 ## 依赖
 
@@ -30,7 +30,7 @@ v1.6.0 一条命令：官方 2.6.27 包 → `release/baomihua-tv-2.6.27-api19-1.
 
 ```bash
 BASE=work/upstream/BaoMiHua-TV-2.6.27.apk \
-OUT=release/baomihua-tv-2.6.27-api19-1.6.0.apk \
+OUT=release/baomihua-tv-2.6.27-api19-1.6.1.apk \
 KS_PASS=$(cat ~/.android-keys/walldav.pass) \
 ./patches/upstream-2.6.27/build.sh
 
@@ -54,7 +54,8 @@ KS_PASS=$(cat ~/.android-keys/walldav.pass) \
    `fix_ripples.py`（6 个类去 `RippleDrawable`）、`fix_popup.py`（选季弹窗定位）、
    `fix_settings_vectors.py`（设置页 6 个 vector → PNG）、`fix_libvlc.py`
    （`libvlc.so` 四处等长补丁 + NDK 现编伴生库 `librootca.so`，见
-   [native.md](native.md)）；
+   [native.md](native.md)）、`fix_window_title.py`（`Theme.Filmly` 补
+   `android:windowNoTitle=true`，去掉 4.4 旧式标题栏）；
 6. `apktool b --use-aapt2` 回编；
 7. `patch_textview_style.py`：`resources.arsc` 里 TextView 默认样式的 parent
    `0x01030287 → 0x01030022`；
@@ -91,7 +92,7 @@ echo -n '你的口令' > my.pass
 ## 安装与自检
 
 ```bash
-adb install -r release/baomihua-tv-2.6.27-api19-1.6.0.apk
+adb install -r release/baomihua-tv-2.6.27-api19-1.6.1.apk
 adb shell am start -n com.netease.filmlytv/.activity.LaunchActivity
 adb logcat -c; adb logcat -v time | grep -E "Trying to load lib|dlopen|cannot locate|FATAL"
 ```

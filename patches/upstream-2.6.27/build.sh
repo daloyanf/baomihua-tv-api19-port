@@ -1,11 +1,11 @@
 #!/bin/bash
 # =============================================================================
-# upstream-2.6.27: 官方 2.6.27 -> Android 4.4（API19）适配（一键可复现构建，v1.6.0）
+# upstream-2.6.27: 官方 2.6.27 -> Android 4.4（API19）适配（一键可复现构建，v1.6.1）
 # =============================================================================
 #
 # 用法：
 #   BASE=work/upstream/BaoMiHua-TV-2.6.27.apk \
-#   OUT=release/baomihua-tv-2.6.27-api19-1.6.0.apk \
+#   OUT=release/baomihua-tv-2.6.27-api19-1.6.1.apk \
 #   KS_PASS=$(cat ~/.android-keys/walldav.pass) \
 #   ./patches/upstream-2.6.27/build.sh
 #
@@ -31,6 +31,7 @@
 #      fix_popup.py（选季弹窗 showAtLocation 定位）
 #      fix_settings_vectors.py（设置页 6 个 vector → PNG）
 #      fix_libvlc.py（libvlc.so 的 gnutls_bye/信任目录补丁 + 伴生库 librootca.so）
+#      fix_window_title.py（Theme.Filmly 补 android:windowNoTitle=true，去掉 4.4 旧式标题栏）
 #   6. apktool b --use-aapt2 回编
 #   7. patch_textview_style.py（resources.arsc 的 TextView 样式 parent）
 #   8. zipalign + apksigner（minSdk 19，v1+v2，v3 off；与 v1.5.2 同证书）
@@ -77,11 +78,12 @@ echo "== 4. 校验重放树（基线）"
 python3 "$HERE/verify_tree.py" "$WORK/dec" --baseline
 
 if [ "${NOFIX:-0}" != "1" ]; then
-    echo "== 4b. 应用修复（RippleDrawable + 选季弹窗 + 设置页 vector→PNG + libvlc）"
+    echo "== 4b. 应用修复（RippleDrawable + 选季弹窗 + 设置页 vector→PNG + libvlc + 标题栏）"
     python3 "$HERE/fix_ripples.py" "$WORK/dec"
     python3 "$HERE/fix_popup.py" "$WORK/dec"
     python3 "$HERE/fix_settings_vectors.py" "$WORK/dec"
     python3 "$HERE/fix_libvlc.py" "$WORK/dec"
+    python3 "$HERE/fix_window_title.py" "$WORK/dec"
     python3 "$HERE/verify_tree.py" "$WORK/dec" --fixed
 fi
 
